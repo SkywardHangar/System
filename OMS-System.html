@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>云端机库 - 订单管理系统</title>
+    
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* Utility for hiding elements */
+        .hidden-force {
+            display: none !important;
+        }
+
+        /* Login Background */
+        .login-bg {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        
+        /* Animations */
+        @keyframes bounce-in {
+            0% { transform: scale(0.9); opacity: 0; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .animate-bounce-in {
+            animation: bounce-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans h-screen overflow-hidden select-none">
+
+    <!-- =========================
+         LOGIN SCREEN
+    ========================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center login-bg transition-opacity duration-500">
+        <div class="glass p-8 rounded-2xl shadow-2xl w-96 border border-slate-200">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg text-white text-2xl">
+                    <i class="fa-solid fa-plane-up"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-800">云端机库</h1>
+                <p class="text-slate-500 text-sm mt-1">企业级订单管理系统</p>
+            </div>
+
+            <div class="space-y-4">
+                <div class="relative">
+                    <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">Password</label>
+                    <div class="relative">
+                        <input type="password" id="login-password" 
+                            class="w-full pl-4 pr-12 py-3 bg-slate-100 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-800" 
+                            placeholder="请输入管理密码">
+                        <button id="toggle-pwd-btn" 
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 p-1 focus:outline-none"
+                            onmousedown="togglePassword(true)" onmouseup="togglePassword(false)" onmouseleave="togglePassword(false)"
+                            ontouchstart="togglePassword(true)" ontouchend="togglePassword(false)">
+                            <i id="pwd-icon" class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center cursor-pointer">
+                        <input type="checkbox" id="remember-me" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-slate-600">记住我 (3小时)</span>
+                    </label>
+                </div>
+
+                <button onclick="attemptLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg hover:shadow-blue-500/30 transition-all transform active:scale-95">
+                    登 录
+                </button>
+            </div>
+            
+            <div id="login-error" class="mt-4 text-center text-red-500 text-sm hidden">
+                <i class="fa-solid fa-circle-exclamation mr-1"></i> 密码错误
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================
+         MAIN APPLICATION
+    ========================== -->
+    <div id="app-container" class="flex flex-col h-full hidden-force opacity-0 transition-opacity duration-500">
+        
+        <!-- Top Header -->
+        <header class="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 shadow-sm z-20">
+            <div class="flex items-center gap-4 w-1/4">
+                <div class="text-blue-600 text-xl"><i class="fa-solid fa-plane"></i></div>
+                <div class="font-bold text-lg tracking-tight text-slate-800" id="header-title">云端机库 CN 訂單管理系統</div>
+            </div>
+            
+            <div class="flex-1 text-center font-mono text-slate-500" id="current-time">
+                <!-- Time inserted by JS -->
+            </div>
+
+            <div class="w-1/4 flex justify-end items-center gap-3">
+                <div class="text-right">
+                    <div class="text-xs font-bold text-slate-700" id="user-role-display">管理员</div>
+                    <div class="text-[10px] text-green-600 flex items-center justify-end gap-1">
+                        <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> 在线
+                    </div>
+                </div>
+                <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-600">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Body: Sidebar + Content -->
+        <div class="flex-1 flex overflow-hidden">
+            
+            <!-- Left Sidebar Navigation -->
+            <nav class="w-64 bg-slate-800 text-slate-300 flex flex-col justify-start py-4 border-r border-slate-700 shadow-inner z-10">
+                <div class="px-4 mb-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">业务操作</div>
+                
+                <button onclick="navigate('create-order')" class="nav-btn w-full text-left px-6 py-3 hover:bg-slate-700 hover:text-white transition-colors flex items-center gap-3 border-l-4 border-transparent focus:outline-none">
+                    <i class="fa-solid fa-plus-circle w-5"></i> 新增订单
+                </button>
+                <button onclick="navigate('orders')" class="nav-btn w-full text-left px-6 py-3 hover:bg-slate-700 hover:text-white transition-colors flex items-center gap-3 border-l-4 border-transparent focus:outline-none">
+                    <i class="fa-solid fa-file-pen w-5"></i> 订单管理 / 编辑
+                </button>
+                
+                <div class="my-2 border-t border-slate-700 mx-4"></div>
+                <div class="px-4 mb-2 mt-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">客户与商品</div>
+
+                <button onclick="navigate('customers')" class="nav-btn w-full text-left px-6 py-3 hover:bg-slate-700 hover:text-white transition-colors flex items-center gap-3 border-l-4 border-transparent focus:outline-none">
+                    <i class="fa-solid fa-users w-5"></i> 客户管理
+                </button>
+                <button onclick="navigate('products')" class="nav-btn w-full text-left px-6 py-3 hover:bg-slate-700 hover:text-white transition-colors flex items-center gap-3 border-l-4 border-transparent focus:outline-none">
+                    <i class="fa-solid fa-boxes-stacked w-5"></i> 商品管理
+                </button>
+            </nav>
+
+            <!-- Middle Content Area -->
+            <main class="flex-1 bg-slate-50 p-6 overflow-y-auto relative" id="main-content">
+                <!-- Dynamic Content Injected Here -->
+            </main>
+        </div>
+
+        <!-- Bottom Function Bar -->
+        <footer class="h-14 bg-white border-t border-slate-200 flex items-center justify-between px-4 z-20">
+            <div class="flex items-center gap-2">
+                <button onclick="navigate('dashboard')" class="p-2 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all" title="看板">
+                    <i class="fa-solid fa-chart-line text-lg"></i>
+                    <span class="text-[10px]">数据看板</span>
+                </button>
+                <button onclick="navigate('history')" class="p-2 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all" title="历史订单">
+                    <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                    <span class="text-[10px]">历史订单</span>
+                </button>
+                <button onclick="navigate('logs')" class="p-2 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all" title="操作日志">
+                    <i class="fa-solid fa-list-check text-lg"></i>
+                    <span class="text-[10px]">操作记录</span>
+                </button>
+                <div class="h-8 w-px bg-slate-300 mx-2"></div>
+                <button onclick="showExportModal()" class="p-2 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all" title="数据">
+                    <i class="fa-solid fa-database text-lg"></i>
+                    <span class="text-[10px]">数据I/O</span>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="navigate('settings')" class="p-2 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all">
+                    <i class="fa-solid fa-gear text-lg"></i>
+                    <span class="text-[10px]">设定</span>
+                </button>
+                <button onclick="logout()" class="p-2 hover:bg-red-50 text-slate-600 hover:text-red-600 rounded-lg flex flex-col items-center gap-0.5 w-16 transition-all">
+                    <i class="fa-solid fa-power-off text-lg"></i>
+                    <span class="text-[10px]">登出</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- =========================
+         MODALS
+    ========================== -->
+
+    <!-- Generic Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black/60 z-40 hidden transition-opacity"></div>
+
+    <!-- 1. Customer Modal -->
+    <div id="customer-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center pointer-events-none">
+        <div class="bg-white rounded-xl shadow-2xl w-[600px] p-6 pointer-events-auto transform transition-all scale-100">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2 text-slate-800">
+                <i class="fa-solid fa-user-tag text-blue-600"></i> <span id="cust-modal-title">客户信息</span>
+            </h2>
+            <form id="customer-form" onsubmit="event.preventDefault(); saveCustomer();">
+                <input type="hidden" id="cust-id">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="col-span-1">
+                        <label class="block text-sm font-bold text-slate-700 mb-1">姓名 <span class="text-red-500">*</span></label>
+                        <input type="text" id="cust-name" required class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-sm font-bold text-slate-700 mb-1">电话 <span class="text-red-500">*</span></label>
+                        <input type="text" id="cust-phone" required pattern="[0-9\-\+]{5,20}" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">地址 <span class="text-red-500">*</span></label>
+                    <textarea id="cust-address" required rows="2" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">备注 <span class="text-red-500">*</span></label>
+                    <textarea id="cust-notes" required rows="2" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none" placeholder="客户偏好、等级等..."></textarea>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">图片 URL (选填)</label>
+                    <input type="url" id="cust-img" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none" placeholder="https://...">
+                </div>
+                <div class="flex justify-end gap-3 pt-4 border-t">
+                    <button type="button" onclick="closeModal('customer-modal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">取消</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 shadow">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. Product Modal -->
+    <div id="product-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center pointer-events-none">
+        <div class="bg-white rounded-xl shadow-2xl w-[500px] p-6 pointer-events-auto">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2 text-slate-800">
+                <i class="fa-solid fa-box-open text-blue-600"></i> <span id="prod-modal-title">商品信息</span>
+            </h2>
+            <form id="product-form" onsubmit="event.preventDefault(); saveProduct();">
+                <input type="hidden" id="prod-id">
+                <div class="mb-4">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">商品名称 <span class="text-red-500">*</span></label>
+                    <input type="text" id="prod-name" required class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">售价 (¥) <span class="text-red-500">*</span></label>
+                        <input type="number" id="prod-price" required min="0" step="0.01" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">原价 (¥) <span class="text-red-500">*</span></label>
+                        <input type="number" id="prod-orig-price" required min="0" step="0.01" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">库存数量 <span class="text-red-500">*</span></label>
+                    <input type="number" id="prod-stock" required class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="mb-6">
+                    <label class="block text-sm font-bold text-slate-700 mb-1">备注 / 规格 (选填)</label>
+                    <textarea id="prod-notes" rows="2" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-3 pt-4 border-t">
+                    <button type="button" onclick="closeModal('product-modal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">取消</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 shadow">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Order Modal (Large) -->
+    <div id="order-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center pointer-events-none p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[90vh] pointer-events-auto flex flex-col">
+            <!-- Header -->
+            <div class="px-6 py-4 border-b flex justify-between items-center">
+                <h2 class="text-xl font-bold flex items-center gap-2 text-slate-800">
+                    <i class="fa-solid fa-file-invoice text-blue-600"></i> <span id="ord-modal-title">订单详情</span>
+                </h2>
+                <div class="text-sm text-slate-500 font-mono" id="ord-id-display"></div>
+            </div>
+
+            <!-- Body -->
+            <div class="flex-1 overflow-hidden flex">
+                <!-- Left: Form -->
+                <div class="w-2/3 p-6 overflow-y-auto border-r">
+                    <div class="grid grid-cols-2 gap-6 mb-6">
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">客户</label>
+                            <div class="flex gap-2">
+                                <select id="ord-customer" class="flex-1 p-2 border rounded bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- 选择客户 --</option>
+                                </select>
+                                <button type="button" onclick="openModal('customer-modal')" class="px-3 bg-slate-200 hover:bg-slate-300 rounded text-slate-600" title="新建客户">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">订单状态</label>
+                            <select id="ord-status" class="w-full p-2 border rounded bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="未完成">未完成</option>
+                                <option value="已完成">已完成</option>
+                                <option value="未付款">未付款</option>
+                                <option value="已付款">已付款</option>
+                                <option value="缺货">缺货</option>
+                                <option value="已取消">已取消</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Order Items -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-end mb-2">
+                            <label class="block text-sm font-bold text-slate-700">订单商品</label>
+                            <button type="button" onclick="openProductSelector()" class="text-sm bg-blue-50 text-blue-600 px-3 py-1 rounded hover:bg-blue-100 font-bold">
+                                <i class="fa-solid fa-plus mr-1"></i> 添加商品
+                            </button>
+                        </div>
+                        <div class="border rounded-lg min-h-[250px] bg-slate-50 overflow-hidden">
+                            <table class="w-full text-left">
+                                <thead class="bg-slate-200 text-slate-600 text-xs uppercase">
+                                    <tr>
+                                        <th class="p-3">商品</th>
+                                        <th class="p-3 w-24">单价</th>
+                                        <th class="p-3 w-32">数量</th>
+                                        <th class="p-3 w-24 text-right">小计</th>
+                                        <th class="p-3 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ord-items-list" class="divide-y divide-slate-200 bg-white">
+                                    <!-- Dynamic Items -->
+                                </tbody>
+                            </table>
+                            <div id="ord-empty-msg" class="text-center py-10 text-slate-400 italic">暂无商品，请点击上方按钮添加</div>
+                        </div>
+                    </div>
+
+                    <!-- Totals -->
+                    <div class="flex justify-end items-center gap-4 text-right">
+                        <div>
+                            <div class="text-xs text-slate-500">商品总数</div>
+                            <div class="font-bold text-lg" id="ord-total-qty">0</div>
+                        </div>
+                        <div class="h-10 w-px bg-slate-300"></div>
+                        <div>
+                            <div class="text-xs text-slate-500">订单总金额</div>
+                            <div class="font-bold text-2xl text-blue-600" id="ord-total-amt">¥0.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Info / History / Meta -->
+                <div class="w-1/3 p-6 bg-slate-50">
+                    <h3 class="font-bold text-slate-700 mb-4 border-b pb-2">订单信息</h3>
+                    <div class="space-y-4 text-sm">
+                        <div>
+                            <span class="block text-slate-400 text-xs uppercase">创建时间</span>
+                            <span id="ord-date" class="font-mono text-slate-700">-</span>
+                        </div>
+                        <div>
+                            <span class="block text-slate-400 text-xs uppercase">操作员</span>
+                            <span id="ord-user" class="font-bold text-slate-700">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="px-6 py-4 border-t bg-slate-50 rounded-b-xl flex justify-between items-center">
+                <button type="button" onclick="closeModal('order-modal')" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded">关闭</button>
+                <div class="flex gap-3">
+                    <button type="button" id="btn-ord-archive" class="px-4 py-2 text-amber-600 hover:bg-amber-50 rounded hidden">归档订单</button>
+                    <button type="button" onclick="saveOrder()" class="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 shadow font-bold">保存订单</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Product Selector Modal (Nested) -->
+    <div id="product-selector-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center pointer-events-none">
+        <div class="bg-white rounded-xl shadow-2xl w-[600px] max-h-[80vh] flex flex-col pointer-events-auto border border-slate-300">
+            <div class="p-4 border-b flex justify-between items-center bg-slate-50 rounded-t-xl">
+                <h3 class="font-bold">选择商品</h3>
+                <button onclick="closeModal('product-selector-modal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-2 border-b">
+                <input type="text" id="prod-search" placeholder="搜索商品名称..." class="w-full p-2 border rounded outline-none focus:border-blue-500" onkeyup="filterProductSelection()">
+            </div>
+            <div class="flex-1 overflow-y-auto p-2 space-y-1" id="prod-selector-list">
+                <!-- List -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Custom Alert Modal -->
+    <div id="custom-alert" class="fixed inset-0 z-[100] hidden flex items-center justify-center bg-black/20 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl w-80 p-6 text-center transform transition-all scale-100 animate-bounce-in">
+            <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-info"></i>
+            </div>
+            <p id="alert-msg" class="text-slate-700 font-medium mb-6">Message</p>
+            <button onclick="closeCustomAlert()" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 font-bold">确定</button>
+        </div>
+    </div>
+
+    <!-- 6. Custom Confirm Modal -->
+    <div id="custom-confirm" class="fixed inset-0 z-[100] hidden flex items-center justify-center bg-black/20 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl w-80 p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-question"></i>
+            </div>
+            <p id="confirm-msg" class="text-slate-700 font-medium mb-6">Are you sure?</p>
+            <div class="flex gap-3">
+                <button onclick="resolveConfirm(false)" class="flex-1 py-2 text-slate-600 hover:bg-slate-100 rounded border">取消</button>
+                <button onclick="resolveConfirm(true)" class="flex-1 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-bold">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Export/Import Modal (Existing Structure Refined) -->
+    <div id="io-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl w-[500px] p-6">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2"><i class="fa-solid fa-database text-blue-600"></i> 数据导入/导出</h2>
+            
+            <div class="grid grid-cols-2 gap-6">
+                <div class="border rounded-lg p-4 hover:border-blue-500 transition-colors">
+                    <h3 class="font-bold mb-2 text-slate-700">导出数据</h3>
+                    <select id="export-type" class="w-full mb-3 p-2 border rounded text-sm outline-none">
+                        <option value="all">全部数据 (.json)</option>
+                        <option value="orders_xlsx">订单报表 (.xlsx)</option>
+                        <option value="products_xlsx">商品清单 (.xlsx)</option>
+                    </select>
+                    <button onclick="executeExport()" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition font-bold">
+                        <i class="fa-solid fa-download"></i> 执行导出
+                    </button>
+                </div>
+
+                <div class="border rounded-lg p-4 hover:border-orange-500 transition-colors">
+                    <h3 class="font-bold mb-2 text-slate-700">导入数据</h3>
+                    <p class="text-xs text-slate-500 mb-3">仅支持系统导出的 .json 文件。导入将覆盖现有数据！</p>
+                    <input type="file" id="import-file" accept=".json" class="hidden" onchange="executeImport(this)">
+                    <button onclick="document.getElementById('import-file').click()" class="w-full bg-orange-500 text-white py-2 rounded hover:bg-orange-600 transition font-bold">
+                        <i class="fa-solid fa-upload"></i> 选择文件导入
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <button onclick="document.getElementById('io-modal').classList.add('hidden')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-20 right-5 bg-slate-800 text-white px-6 py-3 rounded-lg shadow-xl transform transition-all duration-300 translate-x-full z-[100] flex items-center gap-3">
+        <i class="fa-solid fa-info-circle text-blue-400" id="toast-icon"></i>
+        <span id="toast-msg">Notification</span>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // =======================
+        // CONSTANTS & STATE
+        // =======================
+        const APP_SECRET = 'CloudHangarKey'; // Simple key for basic local obfuscation
+        const DEFAULT_PASSWORD = 'Carter0502';
+        
+        // Initial State
+        let db = {
+            orders: [],
+            customers: [],
+            products: [],
+            logs: [],
+            settings: {
+                lang: 'zh-CN',
+                currency: 'CNY',
+                taxRate: 0,
+                customPassword: null
+            }
+        };
+
+        let currentUser = {
+            role: '管理员',
+            name: 'Admin',
+            loggedIn: false
+        };
+
+        // Translations
+        const i18n = {
+            'zh-CN': { title: '云端机库', order: '订单', customer: '客户', product: '商品' },
+            'zh-TW': { title: '雲端機庫', order: '訂單', customer: '客戶', product: '商品' },
+            'en': { title: 'Cloud Hangar', order: 'Order', customer: 'Customer', product: 'Product' },
+            'jp': { title: 'クラウドハンガー', order: '注文', customer: '顧客', product: '商品' },
+            'kr': { title: '클라우드 격납고', order: '주문', customer: '고객', product: '상품' },
+            'wy': { title: '雲端機庫', order: '單據', customer: '商賈', product: '貨殖' }
+        };
+
+        // =======================
+        // INIT & AUTH
+        // =======================
+        window.onload = function() {
+            loadData();
+            updateTime();
+            setInterval(updateTime, 1000);
+            checkAutoLogin();
+            setupGlobalEvents();
+        };
+
+        function setupGlobalEvents() {
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    // Define modal priority stack (Last open should close first)
+                    // 1. Alert/Confirm (Topmost)
+                    const alertEl = document.getElementById('custom-alert');
+                    const confirmEl = document.getElementById('custom-confirm');
+                    if (!alertEl.classList.contains('hidden')) {
+                        closeCustomAlert();
+                        return;
+                    }
+                    if (!confirmEl.classList.contains('hidden')) {
+                        resolveConfirm(false);
+                        return;
+                    }
+
+                    // 2. Product Selector (Nested in Order Modal)
+                    const prodSel = document.getElementById('product-selector-modal');
+                    if (!prodSel.classList.contains('hidden')) {
+                        closeModal('product-selector-modal');
+                        return;
+                    }
+
+                    // 3. Main Modals
+                    const modals = ['order-modal', 'customer-modal', 'product-modal', 'io-modal'];
+                    for (const id of modals) {
+                        const el = document.getElementById(id);
+                        if (el && !el.classList.contains('hidden')) {
+                            // Special handling for IO modal which doesn't use the generic openModal fully in previous code
+                            if (id === 'io-modal') {
+                                el.classList.add('hidden');
+                            } else {
+                                closeModal(id);
+                            }
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTime() {
+            const now = new Date();
+            const timeStr = now.toLocaleString(db.settings.lang, { 
+                year: 'numeric', month: '2-digit', day: '2-digit', 
+                hour: '2-digit', minute: '2-digit', second: '2-digit' 
+            });
+            document.getElementById('current-time').innerText = timeStr;
+        }
+
+        function togglePassword(show) {
+            const input = document.getElementById('login-password');
+            const icon = document.getElementById('pwd-icon');
+            if (show) {
+                input.type = 'text';
+                icon.className = 'fa-solid fa-eye';
+            } else {
+                input.type = 'password';
+                icon.className = 'fa-solid fa-eye-slash';
+            }
+        }
+
+        function attemptLogin() {
+            const input = document.getElementById('login-password');
+            const pwd = input.value;
+            const correctPwd = db.settings.customPassword || DEFAULT_PASSWORD;
+
+            if (pwd === correctPwd) {
+                const remember = document.getElementById('remember-me').checked;
+                performLogin(remember);
+            } else {
+                const err = document.getElementById('login-error');
+                err.classList.remove('hidden');
+                input.classList.add('border-red-500');
+                setTimeout(() => {
+                    err.classList.add('hidden');
+                    input.classList.remove('border-red-500');
+                }, 2000);
+            }
+        }
+
+        function performLogin(remember) {
+            currentUser.loggedIn = true;
+            addLog('系统登录', '用户登录系统');
+            
+            if (remember) {
+                const expiry = new Date().getTime() + (3 * 60 * 60 * 1000); // 3 hours
+                const authData = JSON.stringify({ loggedIn: true, expiry: expiry });
+                // Simple encryption for demo purposes
+                const encrypted = CryptoJS.AES.encrypt(authData, APP_SECRET).toString();
+                localStorage.setItem('ch_auth', encrypted);
+            }
+
+            transitionToApp();
+        }
+
+        function checkAutoLogin() {
+            const authEncrypted = localStorage.getItem('ch_auth');
+            if (authEncrypted) {
+                try {
+                    const bytes = CryptoJS.AES.decrypt(authEncrypted, APP_SECRET);
+                    const decryptedData = JSON.parse(bytes.toString(CryptoJS.enc.Utf8));
+                    
+                    if (decryptedData.loggedIn && new Date().getTime() < decryptedData.expiry) {
+                        performLogin(false); // Valid session
+                    } else {
+                        localStorage.removeItem('ch_auth'); // Expired
+                    }
+                } catch (e) {
+                    localStorage.removeItem('ch_auth');
+                }
+            }
+        }
+
+        function logout() {
+            currentUser.loggedIn = false;
+            localStorage.removeItem('ch_auth');
+            addLog('系统登出', '用户退出系统');
+            location.reload();
+        }
+
+        function transitionToApp() {
+            document.getElementById('login-screen').classList.add('opacity-0');
+            setTimeout(() => {
+                document.getElementById('login-screen').classList.add('hidden-force');
+                const app = document.getElementById('app-container');
+                app.classList.remove('hidden-force');
+                setTimeout(() => app.classList.remove('opacity-0'), 50);
+                navigate('dashboard');
+            }, 500);
+        }
+
+        // =======================
+        // DATA MANAGEMENT
+        // =======================
+        function loadData() {
+            const stored = localStorage.getItem('ch_db');
+            if (stored) {
+                db = JSON.parse(stored);
+            } else {
+                // Seed Initial Mock Data
+                seedMockData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('ch_db', JSON.stringify(db));
+        }
+
+        function seedMockData() {
+            db.products = [
+                { id: 'P001', name: '喷气引擎叶片', price: 5000, origPrice: 6000, stock: 120, specs: '钛合金' },
+                { id: 'P002', name: '航空液压油', price: 200, origPrice: 220, stock: 500, specs: '5L/桶' },
+                { id: 'P003', name: '商务舱座椅', price: 15000, origPrice: 18000, stock: 10, specs: '真皮' }
+            ];
+            db.customers = [
+                { id: 'C001', name: '东方航空物流', phone: '13800138000', address: '上海浦东机场', notes: '重要客户', img: '' },
+                { id: 'C002', name: '私人飞行俱乐部', phone: '13912345678', address: '北京顺义', notes: 'VIP', img: '' }
+            ];
+            saveData();
+        }
+
+        function addLog(action, detail) {
+            const log = {
+                time: new Date().toISOString(),
+                action: action,
+                detail: detail,
+                user: currentUser.name
+            };
+            db.logs.unshift(log);
+            if (db.logs.length > 500) db.logs.pop(); // Keep last 500
+            saveData();
+        }
+
+        // =======================
+        // MODAL SYSTEM
+        // =======================
+        let _confirmCallback = null;
+
+        function openModal(id) {
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            setTimeout(() => {
+                el.firstElementChild?.classList.remove('scale-90', 'opacity-0');
+            }, 10);
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if(el) el.classList.add('hidden');
+            
+            // Intelligent Overlay Management
+            // We only hide the main dark overlay if NO "Primary" modals are currently open.
+            // This prevents the overlay from disappearing when we close a "Secondary" modal (like an Alert) 
+            // that was opened on top of a Primary modal (like the Order Form).
+            
+            const primaryModals = ['order-modal', 'customer-modal', 'product-modal', 'io-modal'];
+            const isAnyPrimaryOpen = primaryModals.some(mid => {
+                const m = document.getElementById(mid);
+                return m && !m.classList.contains('hidden');
+            });
+
+            if (!isAnyPrimaryOpen) {
+                document.getElementById('modal-overlay').classList.add('hidden');
+            }
+        }
+
+        function customAlert(msg) {
+            document.getElementById('alert-msg').innerText = msg;
+            openModal('custom-alert');
+        }
+
+        function closeCustomAlert() {
+            closeModal('custom-alert');
+        }
+
+        function customConfirm(msg, callback) {
+            document.getElementById('confirm-msg').innerText = msg;
+            _confirmCallback = callback;
+            openModal('custom-confirm');
+        }
+
+        function resolveConfirm(result) {
+            closeModal('custom-confirm');
+            if (_confirmCallback) _confirmCallback(result);
+            _confirmCallback = null;
+        }
+
+        // =======================
+        // NAVIGATION & RENDERING
+        // =======================
+        function navigate(view) {
+            const main = document.getElementById('main-content');
+            main.innerHTML = ''; 
+            
+            // Highlight Nav
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-700', 'text-white', 'border-blue-500');
+                btn.classList.add('border-transparent');
+            });
+
+            switch(view) {
+                case 'dashboard': renderDashboard(main); break;
+                case 'create-order': 
+                    // Special case: open modal, stay on current view or dashboard
+                    if(document.getElementById('main-content').innerHTML === '') renderDashboard(main);
+                    openOrderModal(); 
+                    break;
+                case 'orders': renderOrderList(main); break;
+                case 'customers': renderCustomerList(main); break;
+                case 'products': renderProductList(main); break;
+                case 'history': renderHistory(main); break;
+                case 'logs': renderLogs(main); break;
+                case 'settings': renderSettings(main); break;
+                default: renderDashboard(main);
+            }
+        }
+
+        // --- DASHBOARD ---
+        function renderDashboard(container) {
+            const totalOrders = db.orders.length;
+            const revenue = db.orders.reduce((acc, o) => acc + (o.status !== '已取消' ? o.total : 0), 0);
+            const activeOrders = db.orders.filter(o => o.status === '未完成').length;
+            
+            // Calculate Hot Products (Sales Volume)
+            const salesMap = {};
+            db.orders.forEach(o => {
+                if(o.status !== '已取消') {
+                    o.items.forEach(i => {
+                        salesMap[i.id] = (salesMap[i.id] || 0) + i.qty;
+                    });
+                }
+            });
+            const hotProducts = db.products.map(p => ({
+                ...p, 
+                sales: salesMap[p.id] || 0 
+            }))
+            .sort((a,b) => b.sales - a.sales)
+            .slice(0, 50); // Limit to top 50 to prevent infinite length issues, but allow scrolling
+
+            const hotProductsHtml = hotProducts.map((p, idx) => `
+                <div class="flex items-center justify-between p-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 text-sm">
+                    <div class="flex items-center gap-3">
+                        <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">${idx + 1}</div>
+                        <div>
+                            <div class="font-bold text-slate-700">${p.name}</div>
+                            <div class="text-xs text-slate-400">库存: ${p.stock}</div>
+                        </div>
+                    </div>
+                    <div class="font-mono font-bold text-slate-800">${p.sales} <span class="text-xs text-slate-400 font-normal">销量</span></div>
+                </div>
+            `).join('');
+
+            container.innerHTML = `
+                <h2 class="text-2xl font-bold mb-6 text-slate-800">数据看板</h2>
+                <div class="grid grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <div class="text-slate-500 text-sm">总营业额</div>
+                        <div class="text-2xl font-bold text-blue-600">¥${revenue.toLocaleString()}</div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <div class="text-slate-500 text-sm">总订单数</div>
+                        <div class="text-2xl font-bold text-slate-800">${totalOrders}</div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <div class="text-slate-500 text-sm">进行中订单</div>
+                        <div class="text-2xl font-bold text-orange-500">${activeOrders}</div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <div class="text-slate-500 text-sm">客户总数</div>
+                        <div class="text-2xl font-bold text-slate-800">${db.customers.length}</div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-6 h-96">
+                    <!-- Chart Section -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-col h-full">
+                        <h3 class="font-bold mb-4 shrink-0">订单状态分布</h3>
+                        <div class="flex-1 relative min-h-0">
+                            <canvas id="chartStatus"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Scrollable List Section (Fixed Size) -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col h-full overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 shrink-0 bg-slate-50/50">
+                            <h3 class="font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-fire text-red-500"></i> 热门商品排行
+                            </h3>
+                        </div>
+                        <div class="flex-1 overflow-y-auto custom-scrollbar p-2">
+                            ${hotProductsHtml || '<div class="text-center py-10 text-slate-400">暂无销售数据</div>'}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            setTimeout(() => {
+                const ctx1 = document.getElementById('chartStatus').getContext('2d');
+                const statusCounts = {};
+                db.orders.forEach(o => { statusCounts[o.status] = (statusCounts[o.status] || 0) + 1 });
+                
+                new Chart(ctx1, {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(statusCounts),
+                        datasets: [{
+                            data: Object.values(statusCounts),
+                            backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#64748b']
+                        }]
+                    },
+                    options: { 
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right'
+                            }
+                        }
+                    }
+                });
+            }, 100);
+        }
+
+        // --- ORDER MANAGEMENT (MODAL BASED) ---
+        let currentOrderBuffer = null;
+
+        function openOrderModal(orderId = null) {
+            const isEdit = !!orderId;
+            const modalTitle = document.getElementById('ord-modal-title');
+            const idDisplay = document.getElementById('ord-id-display');
+            const custSelect = document.getElementById('ord-customer');
+            const statusSelect = document.getElementById('ord-status');
+            const archiveBtn = document.getElementById('btn-ord-archive');
+
+            // Reset UI
+            custSelect.innerHTML = '<option value="">-- 选择客户 --</option>' + 
+                db.customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            
+            if (isEdit) {
+                const order = db.orders.find(o => o.id === orderId);
+                if(!order) return;
+                
+                // Clone deeply to avoid direct mutation until save
+                currentOrderBuffer = JSON.parse(JSON.stringify(order));
+                
+                modalTitle.innerText = '编辑订单';
+                idDisplay.innerText = order.id;
+                custSelect.value = order.customerId;
+                statusSelect.value = order.status;
+                document.getElementById('ord-date').innerText = new Date(order.date).toLocaleString();
+                document.getElementById('ord-user').innerText = 'Admin'; // Mock
+                
+                archiveBtn.classList.remove('hidden');
+                archiveBtn.onclick = () => { archiveOrderInModal(order.id); };
+
+            } else {
+                const newId = 'ORD-' + Date.now().toString().slice(-6);
+                currentOrderBuffer = {
+                    id: newId,
+                    customerId: '',
+                    date: new Date().toISOString(),
+                    items: [],
+                    total: 0,
+                    status: '未完成',
+                    isArchived: false
+                };
+
+                modalTitle.innerText = '新增订单';
+                idDisplay.innerText = newId;
+                custSelect.value = '';
+                statusSelect.value = '未完成';
+                document.getElementById('ord-date').innerText = new Date().toLocaleString();
+                document.getElementById('ord-user').innerText = currentUser.name;
+                archiveBtn.classList.add('hidden');
+            }
+
+            renderOrderItemsInModal();
+            openModal('order-modal');
+        }
+
+        function renderOrderItemsInModal() {
+            const list = document.getElementById('ord-items-list');
+            const emptyMsg = document.getElementById('ord-empty-msg');
+            const totalQtyEl = document.getElementById('ord-total-qty');
+            const totalAmtEl = document.getElementById('ord-total-amt');
+
+            if (currentOrderBuffer.items.length === 0) {
+                list.innerHTML = '';
+                emptyMsg.classList.remove('hidden');
+                totalQtyEl.innerText = 0;
+                totalAmtEl.innerText = '¥0.00';
+                return;
+            }
+
+            emptyMsg.classList.add('hidden');
+            
+            let totalQty = 0;
+            let totalAmt = 0;
+
+            list.innerHTML = currentOrderBuffer.items.map((item, idx) => {
+                const subtotal = item.price * item.qty;
+                totalQty += item.qty;
+                totalAmt += subtotal;
+
+                return `
+                    <tr>
+                        <td class="p-3">
+                            <div class="font-bold text-sm">${item.name}</div>
+                            <div class="text-xs text-slate-400">${item.id}</div>
+                        </td>
+                        <td class="p-3">
+                            <input type="number" onchange="updateOrderItemPrice(${idx}, this.value)" value="${item.price}" class="w-20 p-1 border rounded text-right text-sm">
+                        </td>
+                        <td class="p-3">
+                            <div class="flex items-center border rounded w-fit">
+                                <button onclick="updateOrderItemQty(${idx}, -1)" class="px-2 bg-slate-100 hover:bg-slate-200">-</button>
+                                <span class="px-2 text-sm w-8 text-center">${item.qty}</span>
+                                <button onclick="updateOrderItemQty(${idx}, 1)" class="px-2 bg-slate-100 hover:bg-slate-200">+</button>
+                            </div>
+                        </td>
+                        <td class="p-3 text-right font-mono">¥${subtotal.toFixed(2)}</td>
+                        <td class="p-3 text-right">
+                            <button onclick="removeOrderItem(${idx})" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            totalQtyEl.innerText = totalQty;
+            totalAmtEl.innerText = '¥' + totalAmt.toFixed(2);
+            currentOrderBuffer.total = totalAmt;
+        }
+
+        function updateOrderItemQty(idx, change) {
+            const item = currentOrderBuffer.items[idx];
+            const product = db.products.find(p => p.id === item.id);
+            
+            const newQty = item.qty + change;
+            
+            if (newQty <= 0) {
+                // remove? or just stay 1? let's remove if 0
+                currentOrderBuffer.items.splice(idx, 1);
+            } else {
+                // Check stock (simplified: assume buffer holds current intent)
+                // If it's a new item or increased qty, check global stock + what was already in order (if edit)
+                // For simplicity: just check global stock limit based on product.stock
+                // NOTE: Real logic would need to account for what is already reserved if editing. 
+                // Here we assume product.stock is "available".
+                if (change > 0 && product && newQty > product.stock) { 
+                    customAlert(`库存不足！当前库存: ${product.stock}`);
+                    return;
+                }
+                item.qty = newQty;
+            }
+            renderOrderItemsInModal();
+        }
+
+        function updateOrderItemPrice(idx, newPrice) {
+            const val = parseFloat(newPrice);
+            if (val >= 0) {
+                currentOrderBuffer.items[idx].price = val;
+                renderOrderItemsInModal();
+            }
+        }
+
+        function removeOrderItem(idx) {
+            currentOrderBuffer.items.splice(idx, 1);
+            renderOrderItemsInModal();
+        }
+
+        function openProductSelector() {
+            const list = document.getElementById('prod-selector-list');
+            list.innerHTML = db.products.map(p => `
+                <div class="flex justify-between items-center p-3 border rounded hover:bg-slate-50 cursor-pointer" onclick="addProductToOrderBuffer('${p.id}')">
+                    <div>
+                        <div class="font-bold">${p.name}</div>
+                        <div class="text-xs text-slate-500">库存: ${p.stock} | ¥${p.price}</div>
+                    </div>
+                    <i class="fa-solid fa-plus text-blue-500"></i>
+                </div>
+            `).join('');
+            openModal('product-selector-modal');
+        }
+
+        function filterProductSelection() {
+            const term = document.getElementById('prod-search').value.toLowerCase();
+            const list = document.getElementById('prod-selector-list');
+            list.innerHTML = db.products
+                .filter(p => p.name.toLowerCase().includes(term) || p.specs?.toLowerCase().includes(term))
+                .map(p => `
+                <div class="flex justify-between items-center p-3 border rounded hover:bg-slate-50 cursor-pointer" onclick="addProductToOrderBuffer('${p.id}')">
+                    <div>
+                        <div class="font-bold">${p.name}</div>
+                        <div class="text-xs text-slate-500">库存: ${p.stock} | ¥${p.price}</div>
+                    </div>
+                    <i class="fa-solid fa-plus text-blue-500"></i>
+                </div>
+            `).join('');
+        }
+
+        function addProductToOrderBuffer(prodId) {
+            const product = db.products.find(p => p.id === prodId);
+            if (!product) return;
+            if (product.stock <= 0) {
+                customAlert('该商品缺货！');
+                return;
+            }
+
+            const existing = currentOrderBuffer.items.find(i => i.id === prodId);
+            if (existing) {
+                if (existing.qty < product.stock) {
+                    existing.qty++;
+                } else {
+                    customAlert('库存不足');
+                }
+            } else {
+                currentOrderBuffer.items.push({
+                    id: product.id,
+                    name: product.name,
+                    price: product.price,
+                    qty: 1
+                });
+            }
+            closeModal('product-selector-modal');
+            renderOrderItemsInModal();
+        }
+
+        function saveOrder() {
+            const custId = document.getElementById('ord-customer').value;
+            const status = document.getElementById('ord-status').value;
+            
+            if (!custId) {
+                customAlert('请选择客户');
+                return;
+            }
+            if (currentOrderBuffer.items.length === 0) {
+                customAlert('请添加至少一个商品');
+                return;
+            }
+
+            currentOrderBuffer.customerId = custId;
+            currentOrderBuffer.status = status;
+
+            // Handle Stock Deduction (Simple Logic: Deduct on Create, Adjust on Edit)
+            // Ideally, we compare old vs new items. 
+            // For this demo: We will revert stock from old order (if exists) then deduct new.
+            const oldOrderIndex = db.orders.findIndex(o => o.id === currentOrderBuffer.id);
+            
+            if (oldOrderIndex > -1) {
+                // Restore old stock
+                const oldOrder = db.orders[oldOrderIndex];
+                oldOrder.items.forEach(item => {
+                    const p = db.products.find(p => p.id === item.id);
+                    if (p) p.stock += item.qty;
+                });
+                db.orders[oldOrderIndex] = currentOrderBuffer;
+                addLog('编辑订单', `更新订单 ${currentOrderBuffer.id}`);
+            } else {
+                // New Order
+                db.orders.unshift(currentOrderBuffer);
+                addLog('创建订单', `新建订单 ${currentOrderBuffer.id}`);
+            }
+
+            // Deduct new stock
+            currentOrderBuffer.items.forEach(item => {
+                const p = db.products.find(p => p.id === item.id);
+                if (p) p.stock -= item.qty;
+            });
+
+            saveData();
+            closeModal('order-modal');
+            showToast('订单保存成功');
+            
+            // Refresh view if on orders list
+            const main = document.getElementById('main-content');
+            if (main.innerHTML.includes('活跃订单管理')) {
+                renderOrderList(main);
+            } else if(main.innerHTML.includes('数据看板')) {
+                renderDashboard(main);
+            }
+        }
+
+        function archiveOrderInModal(id) {
+            customConfirm("确定归档该订单？", (yes) => {
+                if(yes) {
+                    const order = db.orders.find(o => o.id === id);
+                    if(order) order.isArchived = true;
+                    saveData();
+                    closeModal('order-modal');
+                    showToast('订单已归档');
+                    navigate('orders');
+                }
+            });
+        }
+
+        // --- ORDER LIST VIEW ---
+        function renderOrderList(container) {
+            const activeOrders = db.orders.filter(o => !o.isArchived);
+            const rows = activeOrders.map(o => {
+                const customer = db.customers.find(c => c.id === o.customerId)?.name || '未知';
+                const date = new Date(o.date).toLocaleDateString();
+                let statusColor = o.status === '已完成' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700';
+                if (o.status === '已取消') statusColor = 'bg-red-100 text-red-700';
+
+                return `
+                <tr class="hover:bg-slate-50 border-b cursor-pointer" onclick="openOrderModal('${o.id}')">
+                    <td class="p-3">
+                        <input type="checkbox" class="order-chk w-4 h-4" onclick="event.stopPropagation()" value="${o.id}">
+                    </td>
+                    <td class="p-3 font-mono text-sm text-blue-600 font-bold hover:underline">${o.id}</td>
+                    <td class="p-3">${date}</td>
+                    <td class="p-3 font-bold text-slate-700">${customer}</td>
+                    <td class="p-3">¥${o.total.toFixed(2)}</td>
+                    <td class="p-3"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusColor}">${o.status}</span></td>
+                </tr>`;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold">活跃订单管理</h2>
+                    <div class="flex gap-2">
+                         <button onclick="batchArchive()" class="bg-amber-100 text-amber-700 px-4 py-2 rounded hover:bg-amber-200 text-sm font-bold">
+                            <i class="fa-solid fa-box-archive"></i> 批量归档
+                        </button>
+                    </div>
+                </div>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-100 text-slate-500 text-sm">
+                            <tr>
+                                <th class="p-3 w-10"><input type="checkbox" onclick="toggleAllChecks(this)"></th>
+                                <th class="p-3">订单编号</th>
+                                <th class="p-3">时间</th>
+                                <th class="p-3">客户</th>
+                                <th class="p-3">金额</th>
+                                <th class="p-3">状态</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function toggleAllChecks(source) {
+            document.querySelectorAll('.order-chk').forEach(c => c.checked = source.checked);
+        }
+
+        function batchArchive() {
+            const checks = document.querySelectorAll('.order-chk:checked');
+            if (checks.length === 0) return customAlert("请先勾选订单");
+            
+            customConfirm(`确定归档选中的 ${checks.length} 个订单？`, (yes) => {
+                if(yes) {
+                    checks.forEach(c => {
+                        const o = db.orders.find(ord => ord.id === c.value);
+                        if(o) o.isArchived = true;
+                    });
+                    saveData();
+                    renderOrderList(document.getElementById('main-content'));
+                    showToast('批量归档成功');
+                }
+            });
+        }
+
+        // --- CUSTOMER MANAGEMENT ---
+        function openCustomerModal(id = null) {
+            const isEdit = !!id;
+            const title = document.getElementById('cust-modal-title');
+            
+            // Inputs
+            const elId = document.getElementById('cust-id');
+            const elName = document.getElementById('cust-name');
+            const elPhone = document.getElementById('cust-phone');
+            const elAddr = document.getElementById('cust-address');
+            const elNotes = document.getElementById('cust-notes');
+            const elImg = document.getElementById('cust-img');
+
+            if (isEdit) {
+                const c = db.customers.find(x => x.id === id);
+                if (!c) return;
+                title.innerText = "编辑客户";
+                elId.value = c.id;
+                elName.value = c.name;
+                elPhone.value = c.phone;
+                elAddr.value = c.address;
+                elNotes.value = c.notes || '';
+                elImg.value = c.img || '';
+            } else {
+                title.innerText = "新增客户";
+                elId.value = '';
+                elName.value = '';
+                elPhone.value = '';
+                elAddr.value = '';
+                elNotes.value = '';
+                elImg.value = '';
+            }
+            openModal('customer-modal');
+        }
+
+        function saveCustomer() {
+            const id = document.getElementById('cust-id').value;
+            const name = document.getElementById('cust-name').value.trim();
+            const phone = document.getElementById('cust-phone').value.trim();
+            const addr = document.getElementById('cust-address').value.trim();
+            const notes = document.getElementById('cust-notes').value.trim();
+            const img = document.getElementById('cust-img').value.trim();
+
+            // Strict Validation
+            if (!name || !phone || !addr || !notes) {
+                customAlert('请填写所有必填项 (姓名、电话、地址、备注)');
+                return;
+            }
+            if (!/^[0-9\-\+]{5,20}$/.test(phone)) {
+                customAlert('电话号码格式不正确');
+                return;
+            }
+
+            if (id) {
+                // Edit
+                const c = db.customers.find(x => x.id === id);
+                c.name = name; c.phone = phone; c.address = addr; c.notes = notes; c.img = img;
+                addLog('编辑客户', `更新客户 ${name}`);
+            } else {
+                // Create
+                const newC = {
+                    id: 'C' + Date.now(),
+                    name, phone, address: addr, notes, img
+                };
+                db.customers.push(newC);
+                addLog('新增客户', `新增 ${name}`);
+            }
+            
+            saveData();
+            closeModal('customer-modal');
+            
+            // Refresh logic depends on context
+            const main = document.getElementById('main-content');
+            if (main.innerHTML.includes('客户管理')) {
+                renderCustomerList(main);
+            } else if(document.getElementById('ord-customer')) {
+                // We are inside order modal, refresh the select
+                const select = document.getElementById('ord-customer');
+                select.innerHTML = '<option value="">-- 选择客户 --</option>' + 
+                    db.customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                if(!id) select.value = db.customers[db.customers.length-1].id; // Select new
+            }
+            showToast('客户信息已保存');
+        }
+
+        function deleteCustomer(id) {
+            const hasOrders = db.orders.some(o => o.customerId === id);
+            const msg = hasOrders 
+                ? "该客户有关联订单，删除后历史订单将无法显示客户名称。确定删除？" 
+                : "确定删除该客户？";
+            
+            customConfirm(msg, (yes) => {
+                if(yes) {
+                    db.customers = db.customers.filter(c => c.id !== id);
+                    saveData();
+                    addLog('删除客户', `删除客户ID: ${id}`);
+                    renderCustomerList(document.getElementById('main-content'));
+                    showToast('客户已删除');
+                }
+            });
+        }
+
+        function renderCustomerList(container) {
+            const rows = db.customers.map(c => `
+                <tr class="hover:bg-slate-50 border-b group">
+                    <td class="p-3 font-bold">${c.name}</td>
+                    <td class="p-3">${c.phone}</td>
+                    <td class="p-3 text-sm text-slate-500 truncate max-w-xs">${c.address}</td>
+                    <td class="p-3 text-sm text-slate-500">${c.notes || '-'}</td>
+                    <td class="p-3 text-right">
+                        <button onclick="openCustomerModal('${c.id}')" class="text-blue-600 hover:bg-blue-50 px-2 py-1 rounded mr-1" title="编辑">
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button onclick="deleteCustomer('${c.id}')" class="text-red-500 hover:bg-red-50 px-2 py-1 rounded" title="删除">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            container.innerHTML = `
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold">客户管理</h2>
+                    <button onclick="openCustomerModal()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-bold">
+                        <i class="fa-solid fa-user-plus"></i> 新增客户
+                    </button>
+                </div>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-100 text-slate-500 text-sm">
+                            <tr>
+                                <th class="p-3">姓名</th>
+                                <th class="p-3">电话</th>
+                                <th class="p-3">地址</th>
+                                <th class="p-3">备注</th>
+                                <th class="p-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        // --- PRODUCT MANAGEMENT ---
+        function openProductModal(id = null) {
+            const isEdit = !!id;
+            const title = document.getElementById('prod-modal-title');
+
+            const elId = document.getElementById('prod-id');
+            const elName = document.getElementById('prod-name');
+            const elPrice = document.getElementById('prod-price');
+            const elOrig = document.getElementById('prod-orig-price');
+            const elStock = document.getElementById('prod-stock');
+            const elNotes = document.getElementById('prod-notes');
+
+            if (isEdit) {
+                const p = db.products.find(x => x.id === id);
+                if (!p) return;
+                title.innerText = "编辑商品";
+                elId.value = p.id;
+                elName.value = p.name;
+                elPrice.value = p.price;
+                elOrig.value = p.origPrice || p.price;
+                elStock.value = p.stock;
+                elNotes.value = p.specs || '';
+            } else {
+                title.innerText = "新增商品";
+                elId.value = '';
+                elName.value = '';
+                elPrice.value = '';
+                elOrig.value = '';
+                elStock.value = '';
+                elNotes.value = '';
+            }
+            openModal('product-modal');
+        }
+
+        function saveProduct() {
+            const id = document.getElementById('prod-id').value;
+            const name = document.getElementById('prod-name').value.trim();
+            const price = parseFloat(document.getElementById('prod-price').value);
+            const origPrice = parseFloat(document.getElementById('prod-orig-price').value);
+            const stock = parseInt(document.getElementById('prod-stock').value);
+            const notes = document.getElementById('prod-notes').value.trim();
+
+            if (!name || isNaN(price) || isNaN(stock)) {
+                customAlert('请完整填写必填项');
+                return;
+            }
+
+            if (id) {
+                const p = db.products.find(x => x.id === id);
+                const oldStock = p.stock;
+                p.name = name; p.price = price; p.origPrice = origPrice; 
+                p.stock = stock; p.specs = notes;
+                if(oldStock !== stock) addLog('库存调整', `${name} 库存 ${oldStock} -> ${stock}`);
+            } else {
+                const newP = {
+                    id: 'P' + Date.now(),
+                    name, price, origPrice, stock, specs: notes
+                };
+                db.products.push(newP);
+                addLog('新增商品', `新增 ${name}`);
+            }
+
+            saveData();
+            closeModal('product-modal');
+            const main = document.getElementById('main-content');
+            if (main.innerHTML.includes('商品管理')) {
+                renderProductList(main);
+            }
+            showToast('商品已保存');
+        }
+
+        function deleteProduct(id) {
+            customConfirm("确定删除该商品？此操作不会影响已生成的订单。", (yes) => {
+                if(yes) {
+                    db.products = db.products.filter(p => p.id !== id);
+                    saveData();
+                    addLog('删除商品', `删除商品ID: ${id}`);
+                    renderProductList(document.getElementById('main-content'));
+                    showToast('商品已删除');
+                }
+            });
+        }
+
+        function renderProductList(container) {
+            const rows = db.products.map(p => `
+                <tr class="hover:bg-slate-50 border-b">
+                    <td class="p-3 font-bold">${p.name}</td>
+                    <td class="p-3">¥${p.price}</td>
+                    <td class="p-3 text-slate-400 line-through text-xs">¥${p.origPrice || p.price}</td>
+                    <td class="p-3 ${p.stock < 10 ? 'text-red-500 font-bold' : ''}">${p.stock}</td>
+                    <td class="p-3 text-sm text-slate-500">${p.specs || '-'}</td>
+                    <td class="p-3 text-right">
+                        <button onclick="openProductModal('${p.id}')" class="text-blue-600 border border-blue-200 px-2 py-1 rounded hover:bg-blue-50 mr-2 text-xs">编辑</button>
+                        <button onclick="deleteProduct('${p.id}')" class="text-red-500 border border-red-200 px-2 py-1 rounded hover:bg-red-50 text-xs">删除</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            container.innerHTML = `
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold">商品管理</h2>
+                    <button onclick="openProductModal()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-bold">
+                        <i class="fa-solid fa-box-open"></i> 新增商品
+                    </button>
+                </div>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-100 text-slate-500 text-sm">
+                            <tr>
+                                <th class="p-3">商品名</th>
+                                <th class="p-3">售价</th>
+                                <th class="p-3">原价</th>
+                                <th class="p-3">库存</th>
+                                <th class="p-3">规格/备注</th>
+                                <th class="p-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        // --- HISTORY ---
+        function renderHistory(container) {
+            const archived = db.orders.filter(o => o.isArchived);
+            const rows = archived.map(o => `
+                <tr class="text-slate-500 border-b text-sm">
+                    <td class="p-3">${o.id}</td>
+                    <td class="p-3">${new Date(o.date).toLocaleDateString()}</td>
+                    <td class="p-3">¥${o.total.toFixed(2)}</td>
+                    <td class="p-3">${o.status}</td>
+                    <td class="p-3 text-right">
+                        <button onclick="restoreOrder('${o.id}')" class="text-green-600 hover:underline font-bold">恢复至活跃</button>
+                    </td>
+                </tr>
+            `).join('');
+            
+            container.innerHTML = `
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold text-slate-600">历史归档订单</h2>
+                    <div class="text-xs text-slate-400">仅展示已归档数据，修改需恢复</div>
+                </div>
+                <div class="bg-slate-50 border rounded-lg overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-200 text-slate-600 text-sm">
+                            <tr>
+                                <th class="p-3">编号</th>
+                                <th class="p-3">日期</th>
+                                <th class="p-3">金额</th>
+                                <th class="p-3">最终状态</th>
+                                <th class="p-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows || '<tr><td colspan="5" class="p-8 text-center text-slate-400">暂无归档数据</td></tr>'}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+        
+        function restoreOrder(id) {
+            customConfirm("确定恢复该订单至活跃列表？", (yes) => {
+                if(yes) {
+                    const order = db.orders.find(o => o.id === id);
+                    order.isArchived = false;
+                    saveData();
+                    navigate('history');
+                    showToast('订单已恢复');
+                }
+            });
+        }
+
+        // --- LOGS ---
+        function renderLogs(container) {
+            const logs = db.logs.map(l => `
+                <div class="flex items-start gap-4 py-3 border-b text-sm">
+                    <div class="text-slate-400 w-36 text-xs mt-0.5">${new Date(l.time).toLocaleString()}</div>
+                    <div class="font-bold w-24 text-blue-600">${l.user}</div>
+                    <div class="font-semibold w-24">${l.action}</div>
+                    <div class="text-slate-600 flex-1">${l.detail}</div>
+                </div>
+            `).join('');
+
+            container.innerHTML = `
+                <h2 class="text-xl font-bold mb-4">操作审计日志</h2>
+                <div class="bg-white p-4 rounded-xl shadow-sm h-[calc(100%-60px)] overflow-y-auto">
+                    ${logs}
+                </div>
+            `;
+        }
+
+        // --- SETTINGS ---
+        function renderSettings(container) {
+            container.innerHTML = `
+                <h2 class="text-xl font-bold mb-6">系统设定</h2>
+                <div class="max-w-xl space-y-6">
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h3 class="font-bold mb-4 border-b pb-2">语言设置</h3>
+                        <div class="grid grid-cols-3 gap-3">
+                            ${Object.keys(i18n).map(k => `
+                                <button onclick="changeLang('${k}')" class="px-4 py-2 rounded border ${db.settings.lang === k ? 'bg-blue-600 text-white border-blue-600' : 'bg-white hover:bg-slate-50'}">
+                                    ${k === 'zh-CN' ? '简体中文' : k === 'zh-TW' ? '繁體中文' : k === 'en' ? 'English' : k === 'wy' ? '文言文' : k.toUpperCase()}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h3 class="font-bold mb-4 border-b pb-2">安全设置</h3>
+                        <div class="flex gap-4 items-center">
+                            <input type="password" id="new-pwd" placeholder="新密码" class="p-2 border rounded w-full">
+                            <button onclick="changePassword()" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 whitespace-nowrap">修改登录密码</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function changeLang(lang) {
+            db.settings.lang = lang;
+            saveData();
+            const dict = i18n[lang] || i18n['zh-CN'];
+            document.getElementById('header-title').innerText = `${dict.title} - ${dict.order}系统`;
+            renderSettings(document.getElementById('main-content')); // Re-render settings
+            showToast("Language Updated");
+        }
+
+        function changePassword() {
+            const p = document.getElementById('new-pwd').value;
+            if(p && p.length > 4) {
+                db.settings.customPassword = p;
+                saveData();
+                showToast("密码已修改");
+            } else {
+                customAlert("密码长度需大于4位");
+            }
+        }
+
+        // =======================
+        // IO / EXPORT
+        // =======================
+        function showExportModal() {
+            document.getElementById('io-modal').classList.remove('hidden');
+        }
+
+        function executeExport() {
+            const type = document.getElementById('export-type').value;
+            if (type === 'all') {
+                const blob = new Blob([JSON.stringify(db, null, 2)], {type: "application/json"});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `cloud_hangar_backup_${Date.now()}.json`;
+                a.click();
+            } else if (type === 'orders_xlsx') {
+                const ws = XLSX.utils.json_to_sheet(db.orders.map(o => ({
+                    ID: o.id, Date: o.date, Total: o.total, Status: o.status, Archived: o.isArchived
+                })));
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Orders");
+                XLSX.writeFile(wb, "orders_report.xlsx");
+            } else if (type === 'products_xlsx') {
+                const ws = XLSX.utils.json_to_sheet(db.products);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Products");
+                XLSX.writeFile(wb, "products_inventory.xlsx");
+            }
+            document.getElementById('io-modal').classList.add('hidden');
+        }
+
+        function executeImport(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                customConfirm("确定覆盖当前所有数据吗？此操作不可逆！", (yes) => {
+                    if (yes) {
+                        try {
+                            const data = JSON.parse(e.target.result);
+                            if(data.orders && data.customers && data.products) {
+                                db = data;
+                                saveData();
+                                addLog('数据导入', '全量恢复数据');
+                                customAlert("导入成功，即将刷新");
+                                setTimeout(() => location.reload(), 1500);
+                            } else {
+                                customAlert("文件格式不正确");
+                            }
+                        } catch(err) {
+                            customAlert("解析失败");
+                        }
+                    }
+                });
+            };
+            reader.readAsText(file);
+        }
+
+        // =======================
+        // UTILS
+        // =======================
+        function showToast(msg, type='info') {
+            const t = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const txt = document.getElementById('toast-msg');
+            
+            txt.innerText = msg;
+            icon.className = type === 'error' ? 'fa-solid fa-circle-xmark text-red-400' : 'fa-solid fa-circle-check text-green-400';
+            
+            t.classList.remove('translate-x-full');
+            setTimeout(() => {
+                t.classList.add('translate-x-full');
+            }, 3000);
+        }
+
+    </script>
+</body>
+</html>
